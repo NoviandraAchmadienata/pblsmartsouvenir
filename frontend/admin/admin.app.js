@@ -14,6 +14,42 @@ document.addEventListener('DOMContentLoaded', () => {
         'Authorization': `Bearer ${token}`
     });
 
+    // === FUNGSI BARU: Menambahkan tombol clear 'x' ke input fields ===
+    function addClearButtonsToInputs() {
+        // Cari semua input yang relevan di dalam wrapper yang sudah kita buat di HTML
+        const inputs = document.querySelectorAll('.input-wrapper input[type="text"], .input-wrapper input[type="password"], .input-wrapper input[type="number"]');
+
+        inputs.forEach(input => {
+            const wrapper = input.parentElement;
+            // Cek jika tombol sudah ada untuk menghindari duplikasi
+            if (wrapper.querySelector('.clear-input-btn')) {
+                return;
+            }
+
+            const clearBtn = document.createElement('span');
+            clearBtn.className = 'clear-input-btn';
+            clearBtn.innerHTML = '&times;'; // Karakter 'x'
+            wrapper.appendChild(clearBtn);
+
+            // Tampilkan/sembunyikan tombol berdasarkan isi input
+            const toggleClearBtn = () => {
+                clearBtn.style.display = input.value ? 'block' : 'none';
+            };
+
+            // Event listener untuk mengosongkan input saat tombol 'x' diklik
+            clearBtn.addEventListener('click', () => {
+                input.value = '';
+                toggleClearBtn();
+                input.focus(); // Kembalikan fokus ke input
+                // Picu event 'input' agar logika lain (seperti filter) ikut berjalan
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+
+            input.addEventListener('input', toggleClearBtn);
+            toggleClearBtn(); // Panggil sekali saat inisialisasi
+        });
+    }
+
     // === BARU: KONEKSI WEBSOCKET UNTUK ADMIN PANEL ===
     function setupAdminRfidWebSocket() {
         const WS_URL = 'ws://localhost:8080/ws/rfid';
@@ -40,7 +76,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
                             // Isi input dan klik tombol register secara otomatis
                             uidInput.value = data.rfid;
+                            // Picu event 'input' agar tombol 'x' muncul
+                            uidInput.dispatchEvent(new Event('input', { bubbles: true }));
                             registerButton.click();
+                        }
+
+                        // BARU: Cek apakah modal detail UID di halaman inventaris sedang terbuka
+                        const uidDetailsModal = document.getElementById('uid-modal');
+                        if (!uidDetailsModal.classList.contains('hidden')) {
+                            const uidSearchInput = document.getElementById('uid-search-input');
+                            
+                            // Isi kolom pencarian dengan UID yang discan
+                            uidSearchInput.value = data.rfid;
+
+                            // Picu event 'input' secara manual agar filter langsung berjalan
+                            uidSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        } 
+                        // BARU: Gunakan 'else if' agar tidak dieksekusi jika modal UID sudah terbuka
+                        else {
+                            // Cek apakah halaman inventaris sedang aktif
+                            const inventoryPage = document.getElementById('inventory-page');
+                            if (!inventoryPage.classList.contains('active-page')) return; // Keluar jika bukan di halaman inventaris
+                            
+                            const inventorySearchInput = document.getElementById('inventory-uid-search-input');
+                            // Isi kolom pencarian dengan UID yang discan
+                            inventorySearchInput.value = data.rfid;
+                            // Picu event 'input' agar tombol 'x' muncul
+                            inventorySearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                            // Panggil fungsi pencarian secara langsung
+                            handleInventoryUidSearch();
                         }
                     }
                 } catch (e) {
@@ -102,6 +166,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // === LOGIKA NAVIGASI TAB/SIDEBAR ===
     sidebarItems.forEach(item => {
         item.addEventListener('click', () => {
+            // BARU: Hapus sisa input dari tab sebelumnya untuk kebersihan UI
+            const productSearchInput = document.getElementById('product-search-input');
+            if (productSearchInput && productSearchInput.value) {
+                productSearchInput.value = '';
+                productSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            const inventorySearchInput = document.getElementById('inventory-uid-search-input');
+            if (inventorySearchInput && inventorySearchInput.value) {
+                inventorySearchInput.value = '';
+                // Picu event input untuk menjalankan filter dan menampilkan semua baris lagi
+                inventorySearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
             sidebarItems.forEach(i => i.classList.remove('active'));
             item.classList.add('active');
             const pageId = item.getAttribute('data-page');
@@ -120,6 +197,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 loadInventory();
             } else if (pageId === 'discounts') {
                 loadDiscountsPage();
+            } else if (pageId === 'transactions') { // BARU
+                loadTransactions();
             }
             // BARU: Panggil listener pencarian produk saat halaman aktif
             if (pageId === 'products') {
@@ -378,6 +457,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function closeRegisterTagModal() {
         registerTagModal.classList.add('hidden');
+        // BARU: Hapus sisa input UID saat modal ditutup
+        const uidInput = document.getElementById('register-modal-uid');
+        if (uidInput.value) {
+            uidInput.value = '';
+            uidInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
     }
 
     registerTagModalCloseBtn.addEventListener('click', closeRegisterTagModal);
@@ -785,6 +870,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // === FUNGSI BARU: Tutup Modal ===
     function closeModal() {
         modalOverlay.classList.add('hidden');
+        // BARU: Hapus sisa input pencarian di dalam modal saat ditutup
+        const uidSearchInput = document.getElementById('uid-search-input');
+        if (uidSearchInput.value) {
+            uidSearchInput.value = '';
+            // Picu event untuk mereset filter di dalam modal
+            uidSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        }
     }
 
     // Listener untuk tombol tutup modal (X)
@@ -796,46 +888,204 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // === FUNGSI DIPERBARUI: Logika untuk pencarian dari halaman inventaris (Nama Produk atau UID) ===
-    async function handleInventoryUidSearch() {
+    // === FUNGSI BARU: Filter tabel inventaris berdasarkan nama produk (Live Search) ===
+    function filterInventoryByName() {
         const searchInput = document.getElementById('inventory-uid-search-input');
-        const searchTerm = searchInput.value.trim().toLowerCase();
-        if (!searchTerm) {
-            // Jika input kosong, tampilkan semua baris lagi
-            document.querySelectorAll('#inventory-table tbody tr').forEach(row => row.style.display = '');
-            return;
-        }
-
-        // 1. Coba filter berdasarkan nama produk
+        const searchTermLower = searchInput.value.toLowerCase();
         const inventoryRows = document.querySelectorAll('#inventory-table tbody tr');
-        let matchFound = false;
+
         inventoryRows.forEach(row => {
-            const productName = row.cells[1].textContent.toLowerCase();
-            if (productName.includes(searchTerm)) {
+            const productName = row.cells[1].textContent.toLowerCase(); // Kolom nama produk
+            if (productName.includes(searchTermLower)) {
                 row.style.display = '';
-                matchFound = true;
             } else {
                 row.style.display = 'none';
             }
         });
+    }
 
-        // 2. Jika tidak ada nama produk yang cocok, coba cari sebagai UID
-        if (!matchFound) {
-            try {
+    // === FUNGSI BARU: Cari UID secara spesifik (dipicu oleh Enter/Klik) ===
+    async function findInventoryByUid() {
+        const searchInput = document.getElementById('inventory-uid-search-input');
+        const searchTerm = searchInput.value.trim();
+
+        if (!searchTerm) return; // Jangan lakukan apa-apa jika input kosong
+
+        try {
             const response = await fetch(`http://localhost:3000/api/admin/tag-details/${searchTerm}`, { headers: getAuthHeaders() });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Tag not found.');
-            // Tetap gunakan searchTerm untuk highlight
-            showUidDetails(data.productId, data.productName, searchTerm);
-            } catch (error) {
-                showAlert(`Tidak ada nama produk yang cocok dengan '${searchTerm}', dan tidak ditemukan sebagai UID.`);
+            if (response.ok) {
+                const data = await response.json();
+                // Jika UID ditemukan, langsung buka modal dan sorot UID tersebut.
+                showUidDetails(data.productId, data.productName, searchTerm);
+            } else {
+                // Jika tidak ditemukan sebagai UID, cek apakah ada produk yang cocok dengan nama
+                const visibleRows = document.querySelectorAll('#inventory-table tbody tr:not([style*="display: none"])');
+                if (visibleRows.length === 0) {
+                    showAlert(`Tidak ada nama produk yang cocok dengan '${searchTerm}', dan tidak ditemukan sebagai UID.`);
+                }
             }
+        } catch (error) {
+            // Abaikan error fetch (misalnya 404 Not Found), karena ini berarti input bukan UID yang valid.
+            console.error("UID search failed (this can be normal if input is not a UID):", error);
         }
     }
 
     // === LISTENER BARU: Untuk tombol pencarian UID di inventaris ===
-    document.getElementById('inventory-uid-search-btn').addEventListener('click', handleInventoryUidSearch);
-    document.getElementById('inventory-uid-search-input').addEventListener('keypress', (e) => e.key === 'Enter' && handleInventoryUidSearch());
+    const inventorySearchInput = document.getElementById('inventory-uid-search-input');
+    const inventorySearchBtn = document.getElementById('inventory-uid-search-btn');
+
+    // 1. Listener untuk live search berdasarkan nama produk
+    inventorySearchInput.addEventListener('input', filterInventoryByName);
+
+    // 2. Listener untuk pencarian UID saat tombol diklik
+    inventorySearchBtn.addEventListener('click', findInventoryByUid);
+
+    // 3. Listener untuk pencarian UID saat 'Enter' ditekan
+    inventorySearchInput.addEventListener('keypress', (e) => e.key === 'Enter' && findInventoryByUid());
+
+    // === BARU: LOGIKA HALAMAN TRANSAKSI ===
+    let allTransactionsData = []; // Cache untuk data transaksi
+    let currentSort = { column: 'created_at', order: 'desc' }; // Default sort
+
+    async function loadTransactions() {
+        const page = document.getElementById('transactions-page');
+        page.innerHTML = `
+            <div class="page-header">
+                <h2>Manajemen Transaksi</h2>
+                <div class="input-wrapper">
+                    <input type="text" id="transaction-search-input" placeholder="Cari berdasarkan ID Transaksi atau Produk...">
+                </div>
+            </div>
+            <div id="transactions-list-container"><p>Memuat transaksi...</p></div>
+        `;
+        addClearButtonsToInputs(); // Terapkan tombol 'x' ke input baru
+
+        try {
+            const response = await fetch('http://localhost:3000/api/admin/transactions', { headers: getAuthHeaders() });
+            if (!response.ok) throw new Error('Gagal mengambil data transaksi');
+            allTransactionsData = await response.json();
+            displayTransactions();
+        } catch (error) {
+            page.querySelector('#transactions-list-container').innerHTML = `<p style="color: red;">Error: ${error.message}</p>`;
+        }
+
+        // Tambahkan listener untuk search
+        document.getElementById('transaction-search-input').addEventListener('input', displayTransactions);
+    }
+
+    function displayTransactions() {
+        const container = document.getElementById('transactions-list-container');
+        const searchTerm = document.getElementById('transaction-search-input').value.toLowerCase();
+        container.className = 'transactions-table-container'; // Tambahkan kelas untuk styling
+        let filteredData = allTransactionsData.filter(tx => 
+            tx.transaction_id.toLowerCase().includes(searchTerm) ||
+            tx.product_names.toLowerCase().includes(searchTerm)
+        );
+
+        // Terapkan sorting
+        filteredData.sort((a, b) => {
+            let valA = a[currentSort.column];
+            let valB = b[currentSort.column];
+
+            if (currentSort.column === 'created_at') {
+                valA = new Date(valA);
+                valB = new Date(valB);
+            }
+
+            if (valA < valB) return currentSort.order === 'asc' ? -1 : 1;
+            if (valA > valB) return currentSort.order === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        if (filteredData.length === 0) {
+            container.innerHTML = '<p>Tidak ada transaksi yang cocok ditemukan.</p>';
+            return;
+        }
+
+        const formatDate = (dateString) => new Date(dateString).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+        const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' });
+
+        const table = document.createElement('table');
+        table.id = 'transactions-table'; // Beri ID pada tabel
+        table.innerHTML = `
+            <thead>
+                <tr>
+                    <th data-sort="transaction_id" class="sortable">ID Transaksi</th>
+                    <th data-sort="created_at" class="sortable sorted-${currentSort.order}">Tanggal ▾</th>
+                    <th data-sort="total_amount" class="sortable">Total</th>
+                    <th data-sort="payment_status" class="sortable">Status</th>
+                    <th>Produk</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${filteredData.map(tx => `
+                    <tr>
+                        <td>${tx.transaction_id}</td>
+                        <td>${formatDate(tx.created_at)}</td>
+                        <td>${formatter.format(tx.total_amount)}</td>
+                        <td><span class="status-badge status-${tx.payment_status}">${tx.payment_status}</span></td>
+                        <td class="product-names-cell">${tx.product_names}</td>
+                        <td class="transaction-actions">
+                            ${tx.payment_status === 'pending' ? 
+                                `<button class="delete-transaction-btn" data-tx-id="${tx.transaction_id}">Hapus</button>` : 
+                                '<span>-</span>'
+                            }
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        `;
+        container.innerHTML = '';
+        container.appendChild(table);
+
+        // Tambahkan listener untuk sorting
+        table.querySelectorAll('th.sortable').forEach(th => {
+            th.addEventListener('click', () => {
+                const column = th.dataset.sort;
+                if (currentSort.column === column) {
+                    currentSort.order = currentSort.order === 'asc' ? 'desc' : 'asc';
+                } else {
+                    currentSort.column = column;
+                    currentSort.order = 'desc'; // Default ke desc untuk kolom baru
+                }
+                // Update visual header
+                table.querySelectorAll('th.sortable').forEach(h => h.className = 'sortable');
+                th.classList.add(`sorted-${currentSort.order}`);
+                
+                displayTransactions(); // Render ulang dengan sort baru
+            });
+        });
+
+        // Tambahkan listener untuk tombol hapus
+        table.querySelectorAll('.delete-transaction-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const txId = e.target.dataset.txId;
+                handleDeleteTransaction(txId);
+            });
+        });
+    }
+
+    async function handleDeleteTransaction(txId) {
+        showConfirm(`Anda yakin ingin menghapus transaksi ${txId}? Transaksi yang pending ini akan dihapus permanen.`, async () => {
+            try {
+                const response = await fetch(`http://localhost:3000/api/admin/transactions/${txId}`, {
+                    method: 'DELETE',
+                    headers: getAuthHeaders()
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Gagal menghapus transaksi');
+
+                showAlert(result.message);
+                // Hapus dari data cache dan render ulang
+                allTransactionsData = allTransactionsData.filter(tx => tx.transaction_id !== txId);
+                displayTransactions();
+
+            } catch (error) {
+                showAlert(`Error: ${error.message}`);
+            }
+        });
+    }
 
     // === LOGIKA LAPORAN (Tidak Berubah) ===
     document.getElementById('report-period').addEventListener('change', (e) => {
@@ -1165,5 +1415,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // === BARU: Mulai koneksi WebSocket untuk admin panel ===
     setupAdminRfidWebSocket();
+
+    // === BARU: Panggil fungsi untuk menambahkan tombol 'x' ke semua input ===
+    addClearButtonsToInputs();
 
 });

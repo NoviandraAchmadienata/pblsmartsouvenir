@@ -14,6 +14,7 @@
             <h2 class="logo">Smart Souvenir (Admin)</h2>
             <ul>
                 <li class="active" data-page="reports">Laporan</li>
+                <li data-page="transactions"><i class="fas fa-receipt"></i> Transaksi</li>
                 <li data-page="products">Produk & Tag</li>
                 <li data-page="inventory">Inventaris</li>
                 <li data-page="discounts">Diskon</li>
@@ -48,6 +49,10 @@
                 </div>
             </div>
 
+            <div id="transactions-page" class="page">
+                <!-- Konten akan diisi oleh JavaScript -->
+            </div>
+
             <div id="products-page" class="page">
                 <div class="header">
                     <h1>Kelola Produk</h1>
@@ -56,19 +61,27 @@
                     <div class="form-section content-box">
                         <h2>Definisikan Produk Baru</h2>
                         <label for="new-prod-name">Nama Produk:</label>
-                        <input type="text" id="new-prod-name" placeholder="contoh: Kaos">
+                        <div class="input-wrapper">
+                            <input type="text" id="new-prod-name" placeholder="contoh: Kaos">
+                        </div>
                         <label for="new-prod-price">Harga Produk (Rp):</label>
-                        <input type="number" id="new-prod-price" placeholder="e.g., 88000" step="1">
+                        <div class="input-wrapper">
+                            <input type="number" id="new-prod-price" placeholder="e.g., 88000" step="1">
+                        </div>
                         <button id="add-product-btn">Tambah Produk</button>
                     </div>
                     <div class="form-section content-box">
                         <h2>Daftarkan Tag Baru</h2>
                         <label for="prod-select-dropdown">1. Pilih Produk:</label>
-                        <select id="prod-select-dropdown">
-                            <option value="">Memuat...</option>
-                        </select>
+                        <div class="input-wrapper">
+                            <select id="prod-select-dropdown">
+                                <option value="">Memuat...</option>
+                            </select>
+                        </div>
                         <label for="prod-uid">2. Pindai Tag RFID:</label>
-                        <input type="text" id="prod-uid" placeholder="UID akan muncul di sini setelah dipindai...">
+                        <div class="input-wrapper">
+                            <input type="text" id="prod-uid" placeholder="UID akan muncul di sini setelah dipindai...">
+                        </div>
                         <button id="register-tag-btn">Daftarkan Tag</button>
                     </div>
                 </div>
@@ -76,7 +89,9 @@
                     <h2>Produk yang Ada</h2>
                     <!-- BARU: Bilah pencarian untuk produk -->
                     <div class="form-section" style="margin-bottom: 20px;">
-                        <input type="text" id="product-search-input" placeholder="Cari produk berdasarkan nama...">
+                        <div class="input-wrapper">
+                            <input type="text" id="product-search-input" placeholder="Cari produk berdasarkan nama...">
+                        </div>
                     </div>
                     <div id="existing-products-list"></div>
                 </div>
@@ -90,7 +105,9 @@
                     <h2>Pengaturan</h2>
                     <div class="form-section" style="display: flex; align-items: center; gap: 15px;">
                         <label for="low-stock-threshold" style="margin-bottom: 0; margin-top: 0;">Ambang Batas Stok Rendah:</label>
-                        <input type="number" id="low-stock-threshold" style="width: 100px; margin-bottom: 0;">
+                        <div class="input-wrapper" style="width: 100px;">
+                            <input type="number" id="low-stock-threshold" style="width: 100px; margin-bottom: 0;">
+                        </div>
                         <button id="save-inventory-settings-btn">Simpan Pengaturan</button>
                     </div>
                 </div>
@@ -99,7 +116,9 @@
                         <h2>Ringkasan Inventaris</h2>
                         <!-- BARU: Pindahkan bilah pencarian ke sini -->
                         <div class="uid-search-inline">
-                            <input type="text" id="inventory-uid-search-input" placeholder="Cari berdasarkan Nama Produk atau UID...">
+                            <div class="input-wrapper">
+                                <input type="text" id="inventory-uid-search-input" placeholder="Cari berdasarkan Nama Produk atau UID...">
+                            </div>
                             <button id="inventory-uid-search-btn">Cari</button>
                         </div>
                     </div>
@@ -118,20 +137,28 @@
                     <div class="form-section two-column-layout">
                         <div>
                             <label for="discount-name">Nama Diskon</label>
-                            <input type="text" id="discount-name" placeholder="contoh: Promo Akhir Tahun">
+                            <div class="input-wrapper">
+                                <input type="text" id="discount-name" placeholder="contoh: Promo Akhir Tahun">
+                            </div>
                             <label for="discount-type">Tipe Diskon</label>
-                            <select id="discount-type">
-                                <option value="global">Global (Semua Produk)</option>
-                                <option value="product">Produk Spesifik</option>
-                            </select>
+                            <div class="input-wrapper">
+                                <select id="discount-type">
+                                    <option value="global">Global (Semua Produk)</option>
+                                    <option value="product">Produk Spesifik</option>
+                                </select>
+                            </div>
                             <div id="discount-product-selector-div" class="hidden">
                                 <label for="discount-product-selector">Pilih Produk</label>
-                                <select id="discount-product-selector"></select>
+                                <div class="input-wrapper">
+                                    <select id="discount-product-selector"></select>
+                                </div>
                             </div>
                         </div>
                         <div>
                             <label for="discount-percentage">Persentase (%)</label>
-                            <input type="number" id="discount-percentage" placeholder="10" min="0" max="100">
+                            <div class="input-wrapper">
+                                <input type="number" id="discount-percentage" placeholder="10" min="0" max="100">
+                            </div>
                             <label for="discount-start-date">Tanggal Mulai (Opsional)</label>
                             <input type="date" id="discount-start-date">
                             <label for="discount-end-date">Tanggal Akhir (Opsional)</label>
@@ -153,7 +180,9 @@
                 <span class="modal-close-btn">&times;</span>
                 <h2 id="modal-product-name">Nama Produk</h2>
                 <p>Daftar semua UID RFID aktif (belum terjual) untuk produk ini:</p>
-                <input type="text" id="uid-search-input" placeholder="Cari UID...">
+                <div class="input-wrapper">
+                    <input type="text" id="uid-search-input" placeholder="Cari UID...">
+                </div>
                 <div id="modal-uid-list" class="uid-list-box">
                 </div>
             </div>
@@ -166,9 +195,13 @@
                 <input type="hidden" id="edit-product-id">
                 <div class="form-section">
                     <label for="edit-product-name">Nama Produk:</label>
-                    <input type="text" id="edit-product-name">
+                    <div class="input-wrapper">
+                        <input type="text" id="edit-product-name">
+                    </div>
                     <label for="edit-product-price">Harga Produk (Rp):</label>
-                    <input type="number" id="edit-product-price" step="1">
+                    <div class="input-wrapper">
+                        <input type="number" id="edit-product-price" step="1">
+                    </div>
                     <button id="save-product-changes-btn">Save Changes</button>
                 </div>
             </div>
@@ -182,7 +215,9 @@
                 <input type="hidden" id="register-modal-product-id">
                 <div class="form-section">
                     <label for="register-modal-uid">Pindai Tag RFID:</label>
-                    <input type="text" id="register-modal-uid" placeholder="UID akan muncul di sini...">
+                    <div class="input-wrapper">
+                        <input type="text" id="register-modal-uid" placeholder="UID akan muncul di sini...">
+                    </div>
                     <button id="register-modal-btn">Daftarkan Tag Ini</button>
                     <div id="register-modal-status" class="register-status-box"></div>
                 </div>

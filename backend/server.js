@@ -215,8 +215,9 @@ app.post('/api/create-payment', async (req, res) => {
                         item_id: newItemId,
                         transaction_id: transaction_id,
                         product_id: tag.product_id,
+                        product_name: product.name, // BARU: Simpan nama produk saat transaksi
                         uid_scanned: uid,
-                        price_at_sale: product.price
+                        price_at_sale: product.price,
                     };
                     await db.ref(`TransactionItems/${newItemId}`).set(newItem);
                 }
@@ -343,9 +344,8 @@ app.get('/api/receipt/:transaction_id', async (req, res) => {
             if (productQuantities[item.product_id]) {
                 productQuantities[item.product_id].qty++;
             } else {
-                const productSnapshot = await db.ref(`Products/${item.product_id}`).once('value');
                 productQuantities[item.product_id] = {
-                    name: productSnapshot.val()?.name || 'Unknown Product',
+                    name: item.product_name || 'Unknown Product',
                     price: item.price_at_sale,
                     qty: 1
                 };
@@ -1003,7 +1003,8 @@ app.get('/api/admin/reports', verifyToken, async (req, res) => {
             totalSubtotal += subtotal;
             totalDiscount += discountAmount;
 
-            const productNames = itemsInTx.map(item => allProducts[item.product_id]?.name || 'Unknown').join(', ');
+            // PERBAIKAN: Gunakan nama produk yang sudah tersimpan di item, tidak perlu lookup lagi.
+            const productNames = itemsInTx.map(item => item.product_name || 'Unknown').join(', ');
 
             return {
                 transaction_id: tx.transaction_id,
@@ -1031,6 +1032,74 @@ app.get('/api/admin/reports', verifyToken, async (req, res) => {
     } catch (error) {
         console.error('Error generating report:', error);
         res.status(500).json({ error: 'Failed to generate report' });
+    }
+});
+
+/**
+ * [GET] /api/admin/transactions
+ * BARU: Endpoint untuk mengambil SEMUA transaksi untuk halaman manajemen transaksi.
+ */
+app.get('/api/admin/transactions', verifyToken, async (req, res) => {
+    try {
+        const txsSnapshot = await db.ref('Transactions').once('value');
+        const itemsSnapshot = await db.ref('TransactionItems').once('value');
+
+        const allTransactions = txsSnapshot.val() ? Object.values(txsSnapshot.val()) : [];
+        const allItems = itemsSnapshot.val() ? Object.values(itemsSnapshot.val()) : [];
+
+        const formattedTransactions = allTransactions.map(tx => {
+            const itemsInTx = allItems.filter(item => item.transaction_id === tx.transaction_id);
+            const productNames = itemsInTx.map(item => item.product_name || 'Unknown').join(', ');
+
+            return {
+                transaction_id: tx.transaction_id,
+                created_at: tx.created_at,
+                total_amount: tx.total_amount,
+                payment_status: tx.payment_status,
+                item_count: itemsInTx.length,
+                product_names: productNames || 'N/A'
+            };
+        });
+
+        // Urutkan berdasarkan tanggal terbaru secara default
+        formattedTransactions.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        res.json(formattedTransactions);
+
+    } catch (error) {
+        console.error('Error fetching all transactions:', error);
+        res.status(500).json({ error: 'Failed to fetch transactions' });
+    }
+});
+
+/**
+ * [DELETE] /api/admin/transactions/:id
+ * BARU: Endpoint untuk menghapus transaksi (terutama yang 'pending').
+ */
+app.delete('/api/admin/transactions/:id', verifyToken, async (req, res) => {
+    const { id } = req.params;
+    console.log(`Request to delete transaction ID: ${id}`);
+
+    try {
+        // Hapus transaksi utama
+        await db.ref(`Transactions/${id}`).remove();
+
+        // Cari dan hapus semua item yang terkait
+        const itemsSnapshot = await db.ref('TransactionItems').orderByChild('transaction_id').equalTo(id).once('value');
+        if (itemsSnapshot.exists()) {
+            const updates = {};
+            itemsSnapshot.forEach(itemSnap => {
+                updates[itemSnap.key] = null;
+            });
+            await db.ref('TransactionItems').update(updates);
+        }
+
+        console.log(`Transaction ${id} and its items have been deleted.`);
+        res.status(200).json({ success: true, message: `Transaction ${id} has been deleted.` });
+
+    } catch (error) {
+        console.error(`Error deleting transaction ${id}:`, error);
+        res.status(500).json({ error: 'Failed to delete transaction.' });
     }
 });
 // ==========================================

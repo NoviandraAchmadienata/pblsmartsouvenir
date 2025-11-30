@@ -85,6 +85,39 @@ body {
     align-items: center;
     margin-bottom: 30px;
 }
+
+/* BARU: Style untuk .page-header agar konsisten */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+/* BARU: Style khusus untuk search bar di halaman transaksi */
+#transactions-page .page-header .input-wrapper {
+    max-width: 400px; /* Batasi lebar search bar */
+}
+
+#transactions-page .page-header input[type="text"] {
+    padding: 10px 15px;
+    font-size: 14px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+#transactions-page .page-header input[type="text"]:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15);
+}
+
+.page-header h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
 .header h1 { font-size: 28px; }
 .user-profile {
     display: flex;
@@ -138,6 +171,30 @@ body {
     background-repeat: no-repeat;
     background-position: right 15px center;
     background-size: 16px;
+}
+
+/* === STYLE BARU: Wrapper untuk input dengan tombol clear === */
+.input-wrapper {
+    position: relative;
+    width: 100%; /* Pastikan wrapper mengambil lebar penuh */
+}
+
+/* Sesuaikan input di dalam wrapper agar tombol clear tidak tumpang tindih dengan teks */
+.input-wrapper input {
+    padding-right: 35px !important; /* Beri ruang untuk tombol 'x' */
+}
+
+.clear-input-btn {
+    position: absolute;
+    right: 12px;
+    top: 0; /* Mulai dari atas wrapper */
+    height: 100%; /* Sesuaikan tinggi dengan parent (input) */
+    cursor: pointer;
+    font-size: 22px;
+    color: #999;
+    display: none; /* Awalnya disembunyikan, akan di-toggle oleh JS */
+    /* PERBAIKAN FINAL: Gunakan line-height yang sama dengan tinggi untuk memusatkan teks secara vertikal */
+    line-height: inherit;
 }
 
 .form-section label {
@@ -222,8 +279,65 @@ body {
     min-width: 250px; /* Beri lebar minimum agar tombol tidak terpotong */
 }
 
+/* Styling untuk container tabel transaksi */
+.transactions-table-container {
+    overflow-x: auto; /* Tambahkan scroll horizontal jika tabel terlalu lebar */
+}
 
+/* Styling untuk sel aksi di tabel transaksi */
+.transaction-actions {
+    text-align: center;
+}
 
+/* Beri sedikit ruang pada tombol hapus transaksi */
+.transaction-actions .delete-transaction-btn {
+    padding: 6px 12px;
+    background-color: #dc3545; /* Warna merah untuk aksi destruktif */
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9em;
+    transition: background-color 0.2s;
+}
+
+.transaction-actions .delete-transaction-btn:hover {
+    background-color: #c82333;
+}
+
+/* Styling untuk sel yang berisi nama-nama produk */
+.product-names-cell {
+    max-width: 300px; /* Batasi lebar maksimum */
+    white-space: normal; /* Izinkan teks untuk wrap */
+    word-break: break-word;
+}
+
+/* BARU: Atur tinggi baris dan padding pada tabel transaksi */
+#transactions-table td {
+    padding-top: 16px;
+    padding-bottom: 16px;
+}
+
+/* BARU: Atur lebar kolom pada tabel transaksi agar lebih rapi */
+#transactions-table {
+    table-layout: fixed; /* Paksa tabel mengikuti lebar yang ditentukan */
+    width: 100%;
+}
+
+#transactions-table th:nth-child(1), /* ID Transaksi */
+#transactions-table td:nth-child(1) { width: 18%; }
+
+#transactions-table th:nth-child(2), /* Tanggal */
+#transactions-table td:nth-child(2) { width: 15%; }
+
+#transactions-table th:nth-child(3), /* Total */
+#transactions-table td:nth-child(3) { width: 12%; }
+
+#transactions-table th:nth-child(4), /* Status */
+#transactions-table td:nth-child(4) { width: 10%; text-align: center; }
+
+#transactions-table th:nth-child(6), /* Aksi */
+#transactions-table td:nth-child(6) { width: 10%; text-align: center; }
 /* Tombol Hapus Produk */
 .delete-product-btn {
     background-color: #dc3545;
@@ -331,6 +445,12 @@ body {
 .status-completed { background-color: #d4edda; color: #155724; }
 .status-active { background-color: #d4edda; color: #155724; }
 .status-inactive { background-color: #f8d7da; color: #721c24; }
+.status-pending {
+    background-color: #fff3cd; /* Latar kuning muda */
+    color: #856404; /* Teks coklat tua */
+}
+
+
 tr.status-inactive { background-color: #fef2f2; }
 tr.status-inactive td { color: #999; }
 
@@ -347,6 +467,24 @@ tr.status-inactive td { color: #999; }
 #existing-discounts-list table {
     width: 100%;
     border-collapse: collapse;
+}
+
+/* BARU: Gaya untuk header tabel yang bisa diurutkan */
+.content-box th.sortable {
+    cursor: pointer;
+    position: relative;
+}
+.content-box th.sortable:hover {
+    background-color: #f1f3f5;
+}
+/* Panah untuk indikator urutan */
+.content-box th.sorted-asc::after {
+    content: ' ▲';
+    font-size: 0.8em;
+}
+.content-box th.sorted-desc::after {
+    content: ' ▼';
+    font-size: 0.8em;
 }
 
 /* Ringkasan Laporan */
