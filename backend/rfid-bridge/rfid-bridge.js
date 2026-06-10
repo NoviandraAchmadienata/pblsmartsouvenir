@@ -1,23 +1,47 @@
 // rfid-bridge.js
 // Jembatan: Arduino (serial) -> WebSocket -> Frontend kasir
+// UID yang diterima dari Arduino sudah terenkripsi AES-128-CBC.
+// Bridge mendekripsi sebelum meneruskan ke WebSocket.
 
 const { SerialPort } = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
 const WebSocket = require('ws');
-const fs = require('fs'); // BARU: Modul untuk interaksi file
-const path = require('path'); // Modul untuk menangani path file
+const crypto = require('crypto'); // Dekripsi AES-128 (built-in Node.js)
+const fs = require('fs');
+const path = require('path');
 
 // === GANTI SESUAI LAPTOP KAMU ===
 // Windows biasanya: 'COM3', 'COM4', dll
 // Linux/Debian: '/dev/ttyUSB0' atau '/dev/ttyACM0'
-const SERIAL_PORT_PATH = 'COM3';      // TODO: ubah ke port Arduino kamu
+const SERIAL_PORT_PATH = 'COM5';      // TODO: ubah ke port Arduino kamu
 const SERIAL_BAUD_RATE = 9600;        // samakan dengan Serial.begin(...) di sketch Arduino
 
 // Port WebSocket yang akan diakses frontend
 const WS_PORT = 8080;
 const WS_PATH = '/ws/rfid';
 
-// --- BARU: Konfigurasi Logging ---
+// --- Konfigurasi AES-128 (harus identik dengan rfid_kasir.ino) ---
+const AES_KEY = Buffer.from('SmartSouvenirKey', 'utf8'); // 16 byte
+const AES_IV = Buffer.from('SouvenirIVKey123', 'utf8'); // 16 byte
+
+/**
+ * Mendekripsi hex string 32 karakter dari Arduino menjadi UID asli.
+ * Mengembalikan null jika data tidak valid atau gagal didekripsi.
+ */
+function decryptUID(hexStr) {
+  try {
+    const encrypted = Buffer.from(hexStr, 'hex');
+    const decipher = crypto.createDecipheriv('aes-128-cbc', AES_KEY, AES_IV);
+    decipher.setAutoPadding(false); // Padding dilakukan manual (zero-pad) di Arduino
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+    return decrypted.toString('utf8').replace(/\0+$/, ''); // Hapus null padding
+  } catch (err) {
+    console.error('[RFID-BRIDGE] Decryption failed:', err.message);
+    return null;
+  }
+}
+
+// --- Konfigurasi Logging ---
 const LOG_FILE_PATH = path.join(__dirname, '../../logs/rfid_scans.log'); // Path relatif ke folder logs
 
 /**
@@ -89,37 +113,38 @@ function broadcast(data) {
   });
 }
 
-// --- Terima data dari Arduino ---
-// Asumsi: Arduino mengirim UID 1 baris per scan, misalnya "uid333\n"
+// --- Terima data dari Arduino (terenkripsi AES-128) ---
 parser.on('data', (line) => {
   const raw = line.toString().trim();
   if (!raw) return;
 
-  // Kalau di Arduino kamu nulis misalnya "UID: 12345678"
-  // bisa diparsing di sini, contoh:
-  // const uid = raw.replace(/^UID[: ]*/i, '');
+  console.log(`[RFID-BRIDGE] Encrypted from serial : ${raw}`);
+  logToFile(`Encrypted: ${raw}`);
 
-  const uid = raw;
-  console.log(`[RFID-BRIDGE] UID from serial: ${uid}`);
+  const uid = decryptUID(raw);
+  if (!uid) {
+    console.error('[RFID-BRIDGE] Data dibuang karena gagal didekripsi.');
+    logToFile(`ERROR: Decryption failed for: ${raw}`);
+    return;
+  }
 
-  // BARU: Tulis UID yang diterima ke file log
-  logToFile(`UID Scanned: ${uid}`);
+  console.log(`[RFID-BRIDGE] Decrypted UID         : ${uid}`);
+  logToFile(`UID Decrypted: ${uid}`);
 
-  // Kirim ke semua frontend yang connect
   broadcast({ type: 'rfid', rfid: uid, timestamp: Date.now() });
 });
 
 // contoh minimal (sesuaikan dengan kode RC522 kamu)
 //void setup() {
-  //Serial.begin(9600);
-  // init RFID...
+//Serial.begin(9600);
+// init RFID...
 //}
 
 //void loop() {
-  // kalau ada kartu kebaca
-  //if (kartuTerbaca) {
-    //String uid = bacaUID();   // misal "uid333"
-    //Serial.println(uid);      // penting: println -> ada '\n'
-    //delay(500);               // anti dobel spam
-  //}
+// kalau ada kartu kebaca
+//if (kartuTerbaca) {
+//String uid = bacaUID();   // misal "uid333"
+//Serial.println(uid);      // penting: println -> ada '\n'
+//delay(500);               // anti dobel spam
+//}
 //}
