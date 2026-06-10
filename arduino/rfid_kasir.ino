@@ -3,112 +3,120 @@
  * - MFRC522 RFID Reader
  * - 1 Indikator LED (Pin 6)
  * - 1 Buzzer (Pin 5)
- * 
+ *
  * Modifikasi:
- * - Mengirimkan UID bersih (tanpa teks tambahan) ke port serial.
- * - Setiap UID diakhiri dengan karakter newline (\n) agar bisa dibaca oleh ReadlineParser di Node.js.
+ * - UID dienkripsi AES-128-CBC dengan kunci statis sebelum dikirim via Serial.
+ * - rfid-bridge.js mendekripsi di sisi PC sebelum diteruskan ke WebSocket.
+ *
+ * Library yang dibutuhkan (install via Arduino Library Manager):
+ * - MFRC522 by GithubCommunity
+ * - AESLib by DavyLandman
+ * - Adafruit Thermal Printer Library
  */
 
 #include <SPI.h>
 #include <MFRC522.h>
-#include <SoftwareSerial.h>   // BARU: Untuk komunikasi dengan printer
-#include "Adafruit_Thermal.h" // BARU: Library untuk printer thermal
+#include <SoftwareSerial.h>
+#include "Adafruit_Thermal.h"
+#include <AESLib.h>
 
 // --- Definisi Pin ---
-
-// Pin untuk RFID MFRC522
 #define SS_PIN 10
 #define RST_PIN 9
-
-// Pin untuk Indikator
 #define BUZZER_PIN 5
-#define LED_PIN 6       // LED tunggal di Pin 6
+#define LED_PIN 6
+#define TX_PIN 3
+#define RX_PIN 2
 
-// BARU: Pin untuk Thermal Printer (sesuaikan jika perlu)
-#define TX_PIN 3 // Printer RX -> Arduino TX
-#define RX_PIN 2 // Printer TX -> Arduino RX
+// --- Konfigurasi AES-128 (harus identik dengan rfid-bridge.js) ---
+byte aes_key[16] = {'S', 'm', 'a', 'r', 't', 'S', 'o', 'u', 'v', 'e', 'n', 'i', 'r', 'K', 'e', 'y'};
+byte aes_iv[16] = {'S', 'o', 'u', 'v', 'e', 'n', 'i', 'r', 'I', 'V', 'K', 'e', 'y', '1', '2', '3'};
 
-// Buat instance MFRC522
+AESLib aesLib;
+
 MFRC522 rfid(SS_PIN, RST_PIN);
+SoftwareSerial mySerial(RX_PIN, TX_PIN);
+Adafruit_Thermal printer(&mySerial);
 
-SoftwareSerial mySerial(RX_PIN, TX_PIN); // RX, TX
-Adafruit_Thermal printer(&mySerial);     // Gunakan SoftwareSerial untuk printer
+/*
+ * Mengenkripsi UID string menjadi hex string 32 karakter.
+ * UID di-pad ke 16 byte dengan nol, lalu dienkripsi AES-128-CBC.
+ * Output: 16 byte terenkripsi = 32 karakter hex uppercase.
+ */
+String encryptUID(String uid)
+{
+  byte plaintext[16] = {0};
+  for (unsigned int i = 0; i < uid.length() && i < 16; i++)
+  {
+    plaintext[i] = (byte)uid[i];
+  }
 
-void setup() {
+  byte ciphertext[16];
+  byte iv_copy[16];
+  memcpy(iv_copy, aes_iv, 16); // AESLib memodifikasi IV saat enkripsi, gunakan salinan
+
+  aesLib.set_paddingmode(paddingMode::ZeroTerminated);
+  aesLib.encrypt(plaintext, 16, ciphertext, aes_key, 128, iv_copy);
+
+  String hexStr = "";
+  for (int i = 0; i < 16; i++)
+  {
+    if (ciphertext[i] < 0x10)
+      hexStr += "0";
+    hexStr += String(ciphertext[i], HEX);
+  }
+  hexStr.toUpperCase();
+  return hexStr;
+}
+
+void setup()
+{
   Serial.begin(9600);
-  SPI.begin();       // Inisialisasi SPI
-  rfid.PCD_Init(); // Inisialisasi MFRC522
+  SPI.begin();
+  rfid.PCD_Init();
 
-  // Atur pin mode untuk indikator
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(LED_PIN, OUTPUT);
-
-  // Atur kondisi awal (State: Menunggu Barang)
-  digitalWrite(LED_PIN, LOW); // LED mati saat menunggu
+  digitalWrite(LED_PIN, LOW);
   digitalWrite(BUZZER_PIN, LOW);
 
-  // BARU: Inisialisasi printer
-  // mySerial.begin(9600); // Dinonaktifkan sementara
-  // printer.begin();      // Dinonaktifkan sementara
+  // mySerial.begin(9600);
+  // printer.begin();
 
-  Serial.println("Kasir RFID Siap!");
+  Serial.println("Kasir RFID Siap! (AES-128 Enkripsi Aktif)");
   Serial.println("Menunggu pemindaian tag RFID...");
   Serial.println();
 }
 
-void loop() {
-  // --- BARU: Logika untuk menerima perintah cetak dari PC/Bridge ---
-  // if (Serial.available() > 0) {
-  //   String command = Serial.readStringUntil('\n');
-  //   command.trim();
+void loop()
+{
+  // if (Serial.available() > 0) { ... }  // Perintah cetak (dinonaktifkan)
 
-  //   if (command == "PRINT::") {
-  //     // Mode cetak aktif, baca setiap baris sampai ada perintah "ENDPRINT::"
-  //     while (true) {
-  //       if (Serial.available() > 0) {
-  //         String lineToPrint = Serial.readStringUntil('\n');
-  //         if (lineToPrint.startsWith("ENDPRINT::")) break; // Keluar dari mode cetak
-  //         // printer.println(lineToPrint); // Cetak baris ke printer (dinonaktifkan)
-  //       }
-  //     }
-  //     // printer.feed(3); // Beri jarak 3 baris setelah selesai cetak (dinonaktifkan)
-  //   }
-  // }
+  if (!rfid.PICC_IsNewCardPresent())
+    return;
+  if (!rfid.PICC_ReadCardSerial())
+    return;
 
-  // 1. Cari kartu/tag baru
-  if ( ! rfid.PICC_IsNewCardPresent()) {
-    return; // Jika tidak ada, ulangi loop
-  }
-
-  // 2. Pilih salah satu kartu (baca serial number)
-  if ( ! rfid.PICC_ReadCardSerial()) {
-    return; // Jika gagal baca, ulangi loop
-  }
-
-  // --- 3. JIKA TAG BERHASIL DIBACA ---
-
-  // Dapatkan UID sebagai string dan kirim ke Serial
+  // Baca UID dari tag RFID
   String uidString = "";
-  for (byte i = 0; i < rfid.uid.size; i++) {
-    if (rfid.uid.uidByte[i] < 0x10) {
-      uidString += "0"; // Tambahkan '0' di depan jika nilai hex < 10
-    }
+  for (byte i = 0; i < rfid.uid.size; i++)
+  {
+    if (rfid.uid.uidByte[i] < 0x10)
+      uidString += "0";
     uidString += String(rfid.uid.uidByte[i], HEX);
   }
-  uidString.toUpperCase(); // Ubah ke huruf besar untuk konsistensi
+  uidString.toUpperCase();
 
-  Serial.println(uidString); // Kirim UID bersih diikuti newline ke rfid-bridge.js
+  // Enkripsi UID dan kirim sebagai hex string ke rfid-bridge.js
+  String encryptedUID = encryptUID(uidString);
+  Serial.println(encryptedUID);
 
-  // Aktifkan Indikator Sukses (Bip & LED nyala)
   digitalWrite(LED_PIN, HIGH);
   digitalWrite(BUZZER_PIN, HIGH);
   delay(200);
   digitalWrite(LED_PIN, LOW);
   digitalWrite(BUZZER_PIN, LOW);
-  
-  // Beri jeda agar tag yang sama tidak terbaca berulang kali dengan cepat
-  delay(800); 
+  delay(800);
 
-  // Hentikan pembacaan kartu saat ini
   rfid.PICC_HaltA();
 }
